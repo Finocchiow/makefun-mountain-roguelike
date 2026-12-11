@@ -82,6 +82,10 @@ const ENEMIES = {
   wraith: { glyph: 'W', name: 'rock wraith',   hp: 9, atk: 3, range: 5 },
   bat:    { glyph: 'b', name: 'cave bat',      hp: 3, atk: 1, range: 7 },
   beast:  { glyph: 'B', name: 'the Grey Beast', hp: 14, atk: 4, range: 7 },
+  // The spitter is the one ranged foe: it shoots in a straight line at
+  // distance 2 (clear row/column only), so standing two tiles off in the
+  // open is unsafe — close in, break line of sight, or guard.
+  spitter: { glyph: 's', name: 'stone spitter', hp: 4, atk: 2, range: 5 },
 };
 
 function regionAt(row, col) {
@@ -246,9 +250,9 @@ class Game {
     if (def.terrain !== 'camp' && def.terrain !== 'shrine') {
       const count = 2 + Math.floor(rng() * 2);
       const kinds = def.terrain === 'den' ? ['wolf', 'wolf', 'bat']
-        : def.terrain === 'mine' ? ['bat', 'wraith', 'bat']
-        : def.terrain === 'summit' ? ['wraith', 'bat']
-        : ['wolf', 'bat', 'wraith'];
+        : def.terrain === 'mine' ? ['bat', 'wraith', 'bat', 'spitter']
+        : def.terrain === 'summit' ? ['wraith', 'bat', 'spitter']
+        : ['wolf', 'bat', 'wraith', 'spitter'];
       for (let i = 0; i < count; i++) {
         const p = openFloor();
         const kind = kinds[Math.floor(rng() * kinds.length)];
@@ -560,18 +564,22 @@ class Game {
   }
 
   _attack(foe) {
-    if (this.player.stamina < 2) {
-      this._say('Too winded to strike — wait (.) or guard (d) to recover stamina.');
-      return;
-    }
-    this.player.stamina -= 2;
+    // A winded strike still lands, just weakly — the player is never
+    // hard-stuck at 0 stamina beside a foe. Full strikes cost 2 stamina.
     this.player.defending = false;
-    let dmg = 3;
-    if (this._tile(this.player.x, this.player.y) === '^') {
-      dmg += 1;
-      this._say('High ground! Your strike lands harder (+1).');
+    let dmg;
+    if (this.player.stamina < 2) {
+      dmg = 1;
+      this._say('Winded — your strike lands weakly (1 damage). Wait (.) to catch your breath.');
+    } else {
+      this.player.stamina -= 2;
+      dmg = 3;
+      if (this._tile(this.player.x, this.player.y) === '^') {
+        dmg += 1;
+        this._say('High ground! Your strike lands harder (+1).');
+      }
+      if (this._hasGear('Hunting Horn') && foe.kind === 'beast') dmg += 1;
     }
-    if (this._hasGear('Hunting Horn') && foe.kind === 'beast') dmg += 1;
     foe.hp -= dmg;
     this._say('You strike the ' + foe.name + ' for ' + dmg + '. (' + Math.max(0, foe.hp) + '/' + foe.maxHp + ')');
     if (foe.hp <= 0) {
@@ -585,6 +593,19 @@ class Game {
     }
   }
 
+  _clearShot(e) {
+    // A spitter shoots only in a straight line (same row or column) with
+    // no wall between it and the player.
+    const dx = this.player.x - e.x, dy = this.player.y - e.y;
+    if (dx !== 0 && dy !== 0) return false;
+    const steps = Math.max(Math.abs(dx), Math.abs(dy));
+    const sx = Math.sign(dx), sy = Math.sign(dy);
+    for (let i = 1; i < steps; i++) {
+      if (this._tile(e.x + sx * i, e.y + sy * i) === '#') return false;
+    }
+    return true;
+  }
+
   _enemyTurn() {
     if (this.over) return;
     for (const e of [...this.current.enemies]) {
@@ -594,6 +615,17 @@ class Game {
         continue;
       }
       const dist = Math.abs(e.x - this.player.x) + Math.abs(e.y - this.player.y);
+      if (e.kind === 'spitter' && dist === 2 && this._clearShot(e)) {
+        let dmg = e.atk;
+        if (this.player.defending) { dmg = Math.max(1, Math.floor(dmg / 2)); }
+        this.player.hp -= dmg;
+        this._say('The ' + e.name + ' spits a stone shard at you for ' + dmg + '. (' + Math.max(0, this.player.hp) + '/' + this.player.maxHp + ')');
+        if (this.player.hp <= 0) {
+          this._end(false, 'Brought down by a ' + e.name + ' in ' + this.current.def.name + '. The mountain keeps its dead.');
+          return;
+        }
+        continue;
+      }
       if (dist === 1) {
         let dmg = e.atk;
         if (this.player.defending) { dmg = Math.max(1, Math.floor(dmg / 2)); }
@@ -791,7 +823,7 @@ class Game {
     }
     lines.push('');
     lines.push('Move: arrows / WASD / hjkl · wait . · guard Space · use 1 bandage 2 ration 3 flare · H horn · u altar · n new game');
-    lines.push('Legend: @ you · K Keeper · & altar · * relic · ! item · + gate · # wall · , scree · ^ high ground · ~ crevasse · = ice · D dark tunnel');
+    lines.push('Legend: @ you · K Keeper · & altar · * relic · ! item · + gate · # wall · , scree · ^ high ground · ~ crevasse · = ice · D dark tunnel · foes: w wolf W wraith b bat s spitter B Beast');
     for (const m of this.log) lines.push('> ' + m);
     if (this.over) {
       lines.push('');
