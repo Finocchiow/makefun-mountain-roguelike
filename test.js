@@ -199,13 +199,70 @@ for (const seed of seeds) {
     g.defend();
     ok(g.player.hp >= 100 - 2, 'combat: defend halves wraith hit (hp ' + g.player.hp + ')');
   }
-  // Stamina gate: 0 stamina cannot attack.
+  // Stamina gate: at 0 stamina the strike is weak (1 damage), never refused.
   g.player.stamina = 0;
   const foe = den.enemies[0];
   g.player.x = foe.x + 1; g.player.y = foe.y;
   const fhp = foe.hp;
   g.move(foe.x - g.player.x, foe.y - g.player.y);
-  ok(foe.hp === fhp, 'combat: 0 stamina cannot strike');
+  ok(foe.hp === fhp - 1, 'combat: 0 stamina strikes weakly for 1 (hp ' + foe.hp + ' was ' + fhp + ')');
+}
+
+// Spitter: ranged shot in a straight clear line at distance 2.
+{
+  const g = new Game('spitter-test', { questIndex: 0 });
+  const region = g._regionByName('Windy Col');
+  g._enterRegion('Windy Col', 'W');
+  region.enemies = [];
+  g.player.hp = 100;
+  g.player.stamina = 10;
+  // Find a horizontal run of 3 open floor tiles.
+  let spot = null;
+  outer:
+  for (let y = 2; y < H - 2; y++) {
+    for (let x = 2; x < W - 4; x++) {
+      if (region.tiles[y][x] === '.' && region.tiles[y][x + 1] === '.' && region.tiles[y][x + 2] === '.') {
+        spot = { x, y };
+        break outer;
+      }
+    }
+  }
+  ok(!!spot, 'spitter: open 3-tile run exists in Windy Col');
+  const sp = g._makeEnemy('spitter', spot.x + 2, spot.y);
+  region.enemies.push(sp);
+  g.player.x = spot.x; g.player.y = spot.y;
+  g.wait(); // enemy turn: spitter shoots
+  ok(g.player.hp === 98, 'spitter: shoots at distance 2 in a clear line (hp ' + g.player.hp + ')');
+  // A wall between blocks the shot.
+  region.tiles[spot.y][spot.x + 1] = '#';
+  g.player.hp = 100;
+  g.wait();
+  ok(g.player.hp === 100, 'spitter: wall blocks the shot');
+  region.tiles[spot.y][spot.x + 1] = '.';
+  // Adjacent: normal melee hit.
+  g.player.x = spot.x + 1; g.player.y = spot.y;
+  g.player.hp = 100;
+  g.wait();
+  ok(g.player.hp === 98, 'spitter: melee hit at distance 1 (hp ' + g.player.hp + ')');
+  // Guard halves the ranged shot.
+  g.player.x = spot.x; g.player.y = spot.y;
+  g.player.hp = 100;
+  g.defend();
+  ok(g.player.hp === 99, 'spitter: guard halves the ranged shot (hp ' + g.player.hp + ')');
+  // Diagonal distance 2: no shot (straight lines only).
+  let diag = null;
+  for (const [dx, dy] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+    const nx = sp.x + dx, ny = sp.y + dy;
+    if (region.tiles[ny] && region.tiles[ny][nx] === '.') { diag = [nx, ny]; break; }
+  }
+  if (diag) {
+    g.player.x = diag[0]; g.player.y = diag[1];
+    g.player.hp = 100;
+    g.wait();
+    ok(g.player.hp === 100, 'spitter: no shot on the diagonal');
+  } else {
+    ok(true, 'spitter: diagonal case skipped (no open diagonal tile)');
+  }
 }
 
 // Rockfall on re-entry.
