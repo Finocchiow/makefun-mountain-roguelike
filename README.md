@@ -34,9 +34,12 @@ Why it fits the brief:
   triggers a rockfall: floors collapse into rubble (never sealing the
   region — every collapse is connectivity-checked) and something stirs.
 - **Ordinary encounters offer real tactical choice.** Turn-based combat
-  with stamina (attacks cost 2, scree costs extra), guard to halve damage
+  with stamina (full attacks cost 2, scree costs extra; a winded strike
+  still lands for 1, so you are never stuck), guard to halve damage
   and recover, high-ground tiles (+1 attack), fleeing enemies (horn,
-  flare), bats that flit erratically, and chokepoint corridors.
+  flare), bats that flit erratically, a stone spitter that shoots in a
+  straight line at distance 2 (close in or break line of sight), and
+  chokepoint corridors.
 
 ## Run it
 
@@ -60,7 +63,7 @@ Add `?seed=word` to the URL to replay a mountain.
 node test.js
 ```
 
-2,967 headless assertions: region-graph and gate connectivity for every
+2,973 headless assertions: region-graph and gate connectivity for every
 seed/quest, gear-gate reachability (the relic is unreachable without the
 lantern, by design), combat, stamina and guard rules, rockfall that never
 seals a region, and a scripted end-to-end win for each of the three quests.
